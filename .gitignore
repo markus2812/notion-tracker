@@ -66,6 +66,9 @@ Thumbs.db
 notion_state.json
 *.log
 config_local.py
+.env.backup
+.idempotency_store.json
+users_config.json
 
 # Memory Bank (optional - can include if you want to version control it)
 # memory-bank/

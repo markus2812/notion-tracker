@@ -29,6 +29,10 @@ class AnalysisResult:
     energy_level: str | None = None
     water_liters: float | None = None
     stress_level: str | None = None
+    sleep_hours: float | None = None  # додано
+    steps_count: int | None = None    # додано
+    physical_activity: str | None = None  # додано
+    productivity_score: str | None = None # додано
     # Команди для управління базами
     create_database: str | None = None  # назва нової бази
     target_database: str | None = None  # ID бази куди писати
@@ -57,35 +61,58 @@ def transcribe_audio(file_bytes: bytes, filename: str = "audio.ogg") -> str:
 
 def analyze_text_with_groq(text: str) -> AnalysisResult:
     """Analyze text using Groq chat completion API."""
-    system_prompt = (
-        "You are an assistant that evaluates user's mood and productivity from daily journal entries. "
-        
-        "MAIN ANALYSIS:"
-        "- Classify mood (happy, sad, stressed, neutral, anxious, excited)"
-        "- Classify productivity (high, medium, low)"
-        "- Provide a natural 'bro' reply in Ukrainian (key 'bro_reply'), supportive and concise (3-6 lines max)"
-        "- Summarize mood_text: 1–2 sentences in Ukrainian, friendly 'bro' tone (short, clear, useful)"
-        "- Classify into categories among: health, work, relationships, general"
-        
-        "METRICS EXTRACTION (if mentioned in text):"
-        "- day_score: overall day rating (відмінно, добре, нормально, погано)"
-        "- sleep_quality: sleep quality (відмінна, добра, середня, погана)"
-        "- energy_level: energy level (високий, середній, низький)"
-        "- water_liters: water consumption in liters (extract number, e.g. '2 літри води' → 2.0)"
-        "- stress_level: stress level (низький, середній, високий)"
-        
-        "DATABASE COMMANDS (if user requests):"
-        "- create_database: if user asks to create new database/table (extract name)"
-        "- target_database: if user specifies which database to use (extract name/reference)"
-        
-        "AGGREGATION LOGIC (implicit):"
-        "- day_score: deduce an overall day score based on all entries during the same day"
-        "- day_summary: generate a short, friendly, empathetic day summary (tone: best friend/coach)"
-        
-        "Respond in strict JSON with keys: mood, productivity, tips (array), categories (array), "
-        "bro_reply, mood_text, day_score, day_summary, sleep_quality, energy_level, water_liters, stress_level, create_database, target_database. "
-        "Use null for missing values. All Ukrainian, friendly bro tone."
-    )
+    system_prompt = """
+<analysis_task>
+<objective>Аналізуй українські щоденникові записи та витягни ВСІ згадані дані</objective>
+<language_processing>Розумій природні числа: '5 тисяч кроків' = 5000, 'одного літру' = 1</language_processing>
+<output_format>JSON формат з наступними ключами</output_format>
+</analysis_task>
+
+<data_extraction>
+<emotional_data>
+<mood>happy|sad|stressed|neutral|anxious|excited</mood>
+<productivity>high|medium|low</productivity>
+<mood_text>Самарі настрою українською (1-2 речення)</mood_text>
+</emotional_data>
+
+<metrics_conversion>
+<water_liters type="number">Конвертуй: 'одного'=1, 'пів'=0.5</water_liters>
+<sleep_hours type="number">Конвертуй: 'вісім'=8, 'сім'=7</sleep_hours>
+<steps_count type="number">Конвертуй: 'тисяч'=*1000, 'п'ять тисяч'=5000</steps_count>
+</metrics_conversion>
+
+<categorical_assessment>
+<day_score>відмінно|добре|нормально|погано</day_score>
+<sleep_quality>відмінна|добра|середня|погана</sleep_quality>
+<energy_level>високий|середній|низький</energy_level>
+<stress_level>низький|середній|високий</stress_level>
+<physical_activity>низький|помірний|середній|вище_середнього|високий</physical_activity>
+<productivity_score>низька|середня|висока</productivity_score>
+</categorical_assessment>
+
+<supportive_response>
+<bro_reply>Як найкращий друг, дай персональну підтримуючу відповідь українською. 
+Аналізуй контекст: втома→заспокій, продуктивність→похвали, стрес→конкретна порада. 
+Максимум 3 речення, тон як до брата.</bro_reply>
+</supportive_response>
+
+<content_organization>
+<categories>Масив з: health|work|relationships|general</categories>
+<tips>Масив корисних порад українською</tips>
+<day_summary>Короткий самарі дня українською</day_summary>
+</content_organization>
+
+<technical_fields>
+<create_database>null</create_database>
+<target_database>null</target_database>
+</technical_fields>
+</data_extraction>
+
+<processing_rules>
+<missing_values>Використовуй null для відсутніх значень</missing_values>
+<response_style>Стислі та дружні відповіді</response_style>
+</processing_rules>
+"""
 
     try:
         chat_completion = client.chat.completions.create(
@@ -95,7 +122,7 @@ def analyze_text_with_groq(text: str) -> AnalysisResult:
                 {"role": "user", "content": text},
             ],
             temperature=0.3,
-            max_tokens=500,
+            max_tokens=1500,
             response_format={"type": "json_object"}
         )
         
@@ -137,15 +164,31 @@ def analyze_text_with_groq(text: str) -> AnalysisResult:
         energy_level = parsed.get("energy_level")
         water_liters = parsed.get("water_liters")
         stress_level = parsed.get("stress_level")
+        sleep_hours = parsed.get("sleep_hours")
+        steps_count = parsed.get("steps_count")
+        physical_activity = parsed.get("physical_activity")
+        productivity_score = parsed.get("productivity_score")
         create_database = parsed.get("create_database")
         target_database = parsed.get("target_database")
         
-        # Конвертуємо water_liters в float
+        # Конвертуємо числові поля
         if water_liters is not None:
             try:
                 water_liters = float(water_liters)
             except (ValueError, TypeError):
                 water_liters = None
+                
+        if sleep_hours is not None:
+            try:
+                sleep_hours = float(sleep_hours)
+            except (ValueError, TypeError):
+                sleep_hours = None
+                
+        if steps_count is not None:
+            try:
+                steps_count = int(steps_count)
+            except (ValueError, TypeError):
+                steps_count = None
         
         return AnalysisResult(
             text=text, 
@@ -161,11 +204,32 @@ def analyze_text_with_groq(text: str) -> AnalysisResult:
             energy_level=energy_level,
             water_liters=water_liters,
             stress_level=stress_level,
+            sleep_hours=sleep_hours,
+            steps_count=steps_count,
+            physical_activity=physical_activity,
+            productivity_score=productivity_score,
             create_database=create_database,
             target_database=target_database
         )
     except (json.JSONDecodeError, ValueError, KeyError, Exception) as e:
         raise RuntimeError(f"Groq analysis failed: {e}")
+
+
+# --- helper to expose pure JSON instruction for other modules/tests ---
+def build_instruction_json(transcript: str, message_id: str, user_id: str, received_at_iso_utc: str) -> str:
+    try:
+        from hybrid_journal_analysis import analyze_transcript_to_instruction
+    except Exception as e:  # pragma: no cover
+        raise RuntimeError(f"Hybrid analyzer unavailable: {e}")
+    payload = {
+        "transcript": transcript,
+        "message_id": message_id,
+        "user_id": user_id,
+        "received_at": received_at_iso_utc,
+        "attachment_meta": {}
+    }
+    data = analyze_transcript_to_instruction(payload)
+    return json.dumps(data, ensure_ascii=False)
 
 
 def summarize_bro_mood(previous_text: str, new_text: str) -> str:
@@ -175,17 +239,46 @@ def summarize_bro_mood(previous_text: str, new_text: str) -> str:
     if not base:
         return latest[:400]
     try:
-        prompt = (
-            "Ти друг-психолог. Стисни думки у 1–2 речення українською, дружнім тоном 'бро'. "
-            "Зроби коротко, по суті, з підтримкою.\n\n"
-            f"Попередній опис: {base}\n"
-            f"Новий опис: {latest}\n\n"
-            "Відповідай тільки текстом без списків і без лапок."
-        )
+        prompt = f"""
+<role>
+<identity>Друг-психолог</identity>
+<communication_style>Дружній тон 'бро' з дорослими жартами та чорним гумором, аналітикою від психолога та порадами від бро.</communication_style>
+<approach>Короткий, по суті, з підтримкою</approach>
+</role>
+
+<task>
+<objective>Стисни думки у 3-4 речення українською</objective>
+<mood_synthesis>Об'єднай попередній та новий опис настрою</mood_synthesis>
+<output_format>Тільки текст без списків і без лапок</output_format>
+</task>
+
+<input_data>
+<previous_mood>{base}</previous_mood>
+<new_mood>{latest}</new_mood>
+</input_data>
+
+<synthesis_approach>
+<integration>Створи цільний емоційний портрет</integration>
+<continuity>Покажи динаміку та зв'язки</continuity>
+<support>Додай елемент підтримки</support>
+</synthesis_approach>
+"""
         chat = client.chat.completions.create(
             model=settings.groq_chat_model,
             messages=[
-                {"role": "system", "content": "Стислий дружній психологічний коментар."},
+                {"role": "system", "content": """
+<expertise>
+<role>Психолог-консультант</role>
+<style>Стислий та дружній</style>
+<focus>Емоційна підтримка</focus>
+</expertise>
+
+<output_requirements>
+<format>Короткий психологічний коментар</format>
+<tone>Підтримуючий 'бro' стиль</tone>
+<language>Українська</language>
+</output_requirements>
+"""},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.4,
